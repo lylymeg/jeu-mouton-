@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Cloud Hop — Cute Pygame")
+pygame.display.set_caption("Voxel Cloud Hop — Birds & Wing Potion Edition")
 clock = pygame.time.Clock()
 
 # Palette Voxel Nocturne & Nuages Pastel
@@ -21,6 +21,10 @@ SHEEP_FACE = (62, 54, 72)
 SHEEP_BLUSH = (255, 155, 188)
 STAR_GOLD = (255, 224, 102)
 STAR_GLOW = (255, 246, 188)
+POTION_CYAN = (125, 238, 255)
+POTION_CORK = (198, 138, 86)
+BIRD_PINK = (255, 172, 212)
+BIRD_WING = (255, 224, 240)
 OUTLINE = (24, 22, 36)
 TEXT_COLOR = (245, 246, 255)
 GRAY = (138, 146, 172)
@@ -76,11 +80,9 @@ class CloudPlatform:
     def draw(self, surface):
         ix, iy = int(self.x), int(self.y)
         main_col = CLOUD_BOOST if self.is_bouncy else CLOUD_MAIN
-        # Bloc nuage voxel à étages
         pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, self.h))
         pygame.draw.rect(surface, main_col, (ix + 2, iy + 2, self.w - 4, self.h - 8))
         pygame.draw.rect(surface, CLOUD_SHADOW, (ix + 2, iy + self.h - 6, self.w - 4, 4))
-        # Petit relief supérieur cubique
         pygame.draw.rect(surface, main_col, (ix + 18, iy - 6, self.w - 36, 8))
         pygame.draw.line(surface, OUTLINE, (ix + 18, iy - 6), (ix + self.w - 18, iy - 6), 2)
 
@@ -101,10 +103,74 @@ class StarCollectible:
         pygame.draw.rect(halo, (*STAR_GOLD, 45), (0, 0, 26, 26))
         surface.blit(halo, (ix - 13, iy - 13))
 
-        # Étoile pixelisée
         pygame.draw.rect(surface, OUTLINE, (ix - 7, iy - 7, 14, 14))
         pygame.draw.rect(surface, STAR_GOLD, (ix - 5, iy - 5, 10, 10))
         pygame.draw.rect(surface, STAR_GLOW, (ix - 2, iy - 2, 4, 4))
+
+
+class WingPotion:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def update(self):
+        self.phase += 0.08
+
+    def draw(self, surface):
+        bob = int(math.sin(self.phase) * 4)
+        ix, iy = int(self.x), int(self.y + bob)
+
+        # Halo cyan
+        halo = pygame.Surface((32, 32), pygame.SRCALPHA)
+        pygame.draw.rect(halo, (*POTION_CYAN, 50), (0, 0, 32, 32))
+        surface.blit(halo, (ix - 16, iy - 16))
+
+        # Petites ailes blanches sur les côtés de la fiole
+        pygame.draw.rect(surface, OUTLINE, (ix - 15, iy - 4, 7, 6))
+        pygame.draw.rect(surface, SHEEP_WOOL, (ix - 14, iy - 3, 5, 4))
+        pygame.draw.rect(surface, OUTLINE, (ix + 8, iy - 4, 7, 6))
+        pygame.draw.rect(surface, SHEEP_WOOL, (ix + 9, iy - 3, 5, 4))
+
+        # Fiole cubique et bouchon
+        pygame.draw.rect(surface, OUTLINE, (ix - 7, iy - 7, 14, 16))
+        pygame.draw.rect(surface, POTION_CYAN, (ix - 5, iy - 5, 10, 12))
+        pygame.draw.rect(surface, (220, 252, 255), (ix - 3, iy - 3, 4, 5))
+        pygame.draw.rect(surface, OUTLINE, (ix - 4, iy - 11, 8, 5))
+        pygame.draw.rect(surface, POTION_CORK, (ix - 3, iy - 10, 6, 3))
+
+
+class VoxelBird:
+    def __init__(self, y):
+        self.facing_right = random.choice([True, False])
+        self.x = -25.0 if self.facing_right else float(WIDTH + 25)
+        self.y = float(y)
+        self.vx = random.uniform(2.0, 3.1) * (1 if self.facing_right else -1)
+        self.flap_phase = random.uniform(0, math.pi * 2)
+
+    def update(self):
+        self.flap_phase += 0.25
+        self.x += self.vx
+        self.y += math.sin(self.flap_phase * 0.35) * 0.6
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        d = 1 if self.facing_right else -1
+        flap = int(math.sin(self.flap_phase) * 4)
+
+        # Corps cubique pastel
+        pygame.draw.rect(surface, OUTLINE, (ix - 11, iy - 8, 22, 16))
+        pygame.draw.rect(surface, BIRD_PINK, (ix - 9, iy - 6, 18, 12))
+
+        # Aile battante
+        pygame.draw.rect(surface, OUTLINE, (ix - 5, iy - 3 - flap, 10, 7))
+        pygame.draw.rect(surface, BIRD_WING, (ix - 4, iy - 2 - flap, 8, 5))
+
+        # Petit bec jaune et œil
+        beak_x = ix + d * 10 if d == 1 else ix - 14
+        pygame.draw.rect(surface, STAR_GOLD, (beak_x, iy - 1, 5, 4))
+        eye_x = ix + d * 5
+        pygame.draw.rect(surface, OUTLINE, (eye_x - 1, iy - 3, 3, 3))
 
 
 class VoxelSheep:
@@ -114,13 +180,15 @@ class VoxelSheep:
         self.vx = 0.0
         self.vy = -8.0
         self.facing_right = True
+        self.fly_timer = 0
+        self.wing_phase = 0.0
 
-    def update(self, keys):
+    def update(self, keys, sparkles):
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
-            self.vx = -5.6
+            self.vx = -5.8
             self.facing_right = False
         elif keys[pygame.K_RIGHT] or keys[pygame.K_d]:
-            self.vx = 5.6
+            self.vx = 5.8
             self.facing_right = True
         else:
             self.vx *= 0.82
@@ -131,12 +199,28 @@ class VoxelSheep:
         elif self.x > WIDTH - 35:
             self.x = 35
 
-        self.vy += 0.36
+        if self.fly_timer > 0:
+            self.fly_timer -= 1
+            self.wing_phase += 0.35
+            self.vy = -7.8
+            if random.random() < 0.35:
+                sparkles.append(PixelSparkle(self.x + random.randint(-12, 12), self.y, POTION_CYAN))
+        else:
+            self.vy += 0.36
+
         self.y += self.vy
 
     def draw(self, surface):
         ix, iy = int(self.x), int(self.y)
         d = 1 if self.facing_right else -1
+
+        # Petites ailes angéliques si la potion est active
+        if self.fly_timer > 0:
+            flap = int(math.sin(self.wing_phase) * 5)
+            pygame.draw.rect(surface, OUTLINE, (ix - 24, iy - 28 - flap, 12, 10))
+            pygame.draw.rect(surface, POTION_CYAN, (ix - 22, iy - 26 - flap, 8, 6))
+            pygame.draw.rect(surface, OUTLINE, (ix + 12, iy - 28 - flap, 12, 10))
+            pygame.draw.rect(surface, POTION_CYAN, (ix + 14, iy - 26 - flap, 8, 6))
 
         # Pattes cubiques foncées
         pygame.draw.rect(surface, OUTLINE, (ix - 12, iy - 8, 6, 8))
@@ -152,7 +236,6 @@ class VoxelSheep:
         hx = ix + d * 14
         pygame.draw.rect(surface, OUTLINE, (hx - 10, iy - 26, 20, 16))
         pygame.draw.rect(surface, SHEEP_FACE, (hx - 8, iy - 24, 16, 12))
-        # Touffe de laine sur la tête
         pygame.draw.rect(surface, SHEEP_WOOL, (hx - 8, iy - 28, 16, 6))
 
         # Yeux et joues roses
@@ -169,12 +252,13 @@ def reset_game():
         cx = random.randint(90, WIDTH - 220)
         start_clouds.append(CloudPlatform(cx, cy, width=random.randint(105, 145), is_bouncy=(random.random() < 0.22)))
     stars = [StarCollectible(c.x + c.w / 2, c.y - 22) for c in start_clouds[1:] if random.random() < 0.65]
-    return VoxelSheep(WIDTH // 2, HEIGHT - 95), start_clouds, stars, 0
+    return VoxelSheep(WIDTH // 2, HEIGHT - 95), start_clouds, stars, [], [], 0
 
 
-sheep, clouds, star_items, score = reset_game()
+sheep, clouds, star_items, potions, birds, score = reset_game()
 best_score = 0
 sparkles = []
+bird_timer = 0
 bg_stars = [
     (random.randint(30, WIDTH - 30), random.randint(75, HEIGHT - 40), random.uniform(0, math.pi * 2))
     for _ in range(35)
@@ -186,11 +270,16 @@ while running:
         if event.type == pygame.QUIT:
             running = False
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-            sheep, clouds, star_items, score = reset_game()
+            sheep, clouds, star_items, potions, birds, score = reset_game()
             sparkles = []
 
     keys = pygame.key.get_pressed()
-    sheep.update(keys)
+    sheep.update(keys, sparkles)
+
+    bird_timer += 1
+    if bird_timer >= 170 and len(birds) < 3:
+        bird_timer = 0
+        birds.append(VoxelBird(random.uniform(120, HEIGHT - 220)))
 
     for c in clouds:
         c.update()
@@ -218,6 +307,10 @@ while running:
             c.y += shift
         for st in star_items:
             st.y += shift
+        for pot in potions:
+            pot.y += shift
+        for b in birds:
+            b.y += shift
         for sp in sparkles:
             sp.y += shift
 
@@ -229,11 +322,14 @@ while running:
         new_x = random.randint(80, WIDTH - 220)
         new_c = CloudPlatform(new_x, new_y, width=random.randint(100, 145), is_bouncy=(random.random() < 0.22))
         clouds.append(new_c)
-        if random.random() < 0.6:
+        if random.random() < 0.12:
+            potions.append(WingPotion(new_c.x + new_c.w / 2, new_c.y - 24))
+        elif random.random() < 0.6:
             star_items.append(StarCollectible(new_c.x + new_c.w / 2, new_c.y - 22))
 
-    # Collecte des étoiles dorées
     sheep_body = pygame.Rect(int(sheep.x) - 18, int(sheep.y) - 30, 36, 30)
+
+    # Collecte des étoiles dorées
     for st in star_items[:]:
         st.update()
         st_rect = pygame.Rect(int(st.x) - 10, int(st.y) - 10, 20, 20)
@@ -246,6 +342,34 @@ while running:
         elif st.y > HEIGHT + 30:
             star_items.remove(st)
 
+    # Collecte des potions d'ailes
+    for pot in potions[:]:
+        pot.update()
+        pot_rect = pygame.Rect(int(pot.x) - 12, int(pot.y) - 12, 24, 24)
+        if sheep_body.colliderect(pot_rect):
+            potions.remove(pot)
+            sheep.fly_timer = 150
+            score += 40
+            best_score = max(best_score, score)
+            for _ in range(14):
+                sparkles.append(PixelSparkle(pot.x, pot.y, POTION_CYAN))
+        elif pot.y > HEIGHT + 30:
+            potions.remove(pot)
+
+    # Petits oiseaux : rebond bonus si le mouton saute dessus !
+    for b in birds[:]:
+        b.update()
+        b_rect = pygame.Rect(int(b.x) - 12, int(b.y) - 9, 24, 18)
+        if sheep_body.colliderect(b_rect):
+            birds.remove(b)
+            sheep.vy = -12.4
+            score += 50
+            best_score = max(best_score, score)
+            for _ in range(12):
+                sparkles.append(PixelSparkle(b.x, b.y, BIRD_PINK))
+        elif b.x < -50 or b.x > WIDTH + 50 or b.y > HEIGHT + 40:
+            birds.remove(b)
+
     for sp in sparkles[:]:
         sp.update()
         if sp.life <= 0:
@@ -253,7 +377,7 @@ while running:
 
     # Chute tout en bas : redémarrage doux
     if sheep.y > HEIGHT + 50:
-        sheep, clouds, star_items, score = reset_game()
+        sheep, clouds, star_items, potions, birds, score = reset_game()
         sparkles = []
 
     # --- RENDU GRAPHIQUE ---
@@ -275,19 +399,26 @@ while running:
     for st in star_items:
         st.draw(screen)
 
+    for pot in potions:
+        pot.draw(screen)
+
+    for b in birds:
+        b.draw(screen)
+
     for sp in sparkles:
         sp.draw(screen)
 
     sheep.draw(screen)
 
     # --- HUD ET INSTRUCTIONS ---
-    title_txt = font_medium.render("VOXEL CLOUD HOP — SAUTE DE NUAGE EN NUAGE", True, TEXT_COLOR)
+    title_txt = font_medium.render("VOXEL CLOUD HOP — OISEAUX & POTION D'AILES", True, TEXT_COLOR)
     screen.blit(title_txt, (WIDTH // 2 - title_txt.get_width() // 2, 12))
 
-    stats_txt = font_small.render(f"Score : {score} | Record : {best_score}", True, STAR_GOLD)
+    fly_status = f" | Vol : {sheep.fly_timer // 60 + 1}s" if sheep.fly_timer > 0 else ""
+    stats_txt = font_small.render(f"Score : {score} | Record : {best_score}{fly_status}", True, STAR_GOLD)
     screen.blit(stats_txt, (40, 42))
 
-    inst_txt = font_small.render("A / D ou ← / → : Diriger le mouton | Nuage rose : Super saut | R : Reset", True, GRAY)
+    inst_txt = font_small.render("← / → : Diriger | Oiseau : +50 & Rebond | Potion : Vol | R : Reset", True, GRAY)
     screen.blit(inst_txt, (WIDTH - inst_txt.get_width() - 40, 42))
 
     pygame.display.flip()
